@@ -61,9 +61,9 @@ flowchart LR
 ## 4. Technology Stack
 - **Framework:** Next.js 15 (App Router, React 19, TypeScript)
 - **Styling & Icons:** Tailwind CSS v4, Lucide React
-- **Validation & Security:** Zod schema validation on all API endpoints, Next.js middleware (`src/middleware.ts`) enforcing `Content-Type: application/json` (`415`) and sliding-window API rate limiting (`429`), server-side role policy enforcement (`x-campusgrid-role` RBAC), CSV formula-injection neutralization (`src/lib/export-utils.ts`), and strict HTTP security headers (`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`)
-- **Accessibility:** Skip-to-content link, WAI-ARIA `role="tablist"` / `role="tab"` / `role="tabpanel"` keyboard navigation, `role="progressbar"` meters, `role="alert"` / `aria-live="polite"` notifications, and an accessible hourly load data table
-- **Testing:** Vitest (algorithmic unit tests, bucketed $O(n)$ conflict detection, RBAC & middleware integration tests, and React SSR accessibility assertions)
+- **Validation & Security:** Zod schema validation on all API endpoints, Next.js middleware (`src/middleware.ts`) enforcing per-request cryptographic CSP nonces (`'strict-dynamic'`, `object-src 'none'`), `Content-Type: application/json` (`415`), and sliding-window API rate limiting (`429`), HMAC-SHA256 signed role session tokens (`src/lib/auth-token.ts`, `POST /api/session`) with server-side RBAC enforcement (`401`/`403`), CSV formula-injection neutralization (`src/lib/export-utils.ts`), and strict HTTP security headers
+- **Accessibility:** Skip-to-content link, WAI-ARIA `role="tablist"` / `role="tab"` / `role="tabpanel"` keyboard navigation, `role="progressbar"` meters, `aria-valuetext` slider descriptions, `role="alert"` / `aria-live="polite"` notifications, and an accessible hourly load data table
+- **Testing:** Vitest with V8 coverage (`94.5%` statements/lines, `97.05%` functions across `25` tests in `4` suites: unit algorithms, API/RBAC/middleware, multi-step E2E workflows, and SSR WCAG/ARIA structural audits)
 - **Hosting Target:** Vercel (zero-config serverless deployment; stateless deterministic APIs paired with client `localStorage` persistence and CSV/JSON export)
 
 ---
@@ -93,7 +93,8 @@ npm run dev         # Start local server at http://localhost:3000
 
 ### API Endpoints
 - `GET /api/health` — Service health & dataset metadata
-- `GET | POST /api/analytics` — Campus utilization, energy waste, hourly load, and consolidation plan
+- `POST /api/session` — Issue HMAC-SHA256 signed role session cookie & token
+- `GET | POST` `/api/analytics` — Campus utilization, energy waste, hourly load, and consolidation plan
 - `POST /api/allocate` — Constraint-satisfaction room ranking and alternative slot finder
 - `POST /api/optimize` — Apply selected or all consolidation moves
 - `POST /api/simulate` — Run What-If surge, tariff, and HVAC eco-setback simulation

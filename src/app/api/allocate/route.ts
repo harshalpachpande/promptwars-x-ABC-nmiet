@@ -4,6 +4,7 @@ import {
   jsonBadRequest,
   jsonForbidden,
   jsonOk,
+  jsonUnauthorized,
   jsonValidationError,
   parseJsonBody,
   resolveRequestRole,
@@ -11,9 +12,11 @@ import {
 import { allocatePayloadSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
-  const role = resolveRequestRole(request);
-  if (!role) {
-    return jsonBadRequest("Invalid x-campusgrid-role header");
+  const roleRes = resolveRequestRole(request);
+  if (!roleRes.ok) {
+    return roleRes.status === 401
+      ? jsonUnauthorized(roleRes.error)
+      : jsonBadRequest(roleRes.error);
   }
 
   let body: unknown;
@@ -32,7 +35,7 @@ export async function POST(request: Request) {
   }
 
   if (
-    role === "Student / Club Lead" &&
+    roleRes.role === "Student / Club Lead" &&
     (parsed.data.request.category === "Exam" ||
       parsed.data.request.priority === "critical")
   ) {

@@ -65,6 +65,7 @@ export function CampusGridApp() {
   const [darkMode, setDarkMode] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [isOptimizing, setIsOptimizing] = useState(false);
+  const [roleToken, setRoleToken] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [prefillSlot, setPrefillSlot] = useState<{
     day: DayOfWeek;
@@ -111,6 +112,25 @@ export function CampusGridApp() {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [bookings, tickets, darkMode, hydrated]);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.token) {
+          setRoleToken(data.token as string);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [role]);
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 4000);
@@ -144,12 +164,15 @@ export function CampusGridApp() {
   const handleApplyProposals = async (proposalIds?: string[]) => {
     setIsOptimizing(true);
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "x-campusgrid-role": role,
+      };
+      if (roleToken) headers["x-campusgrid-token"] = roleToken;
+
       const res = await fetch("/api/optimize", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-campusgrid-role": role,
-        },
+        headers,
         body: JSON.stringify({
           bookings,
           rooms: CAMPUS_ROOMS,
@@ -175,12 +198,15 @@ export function CampusGridApp() {
     if (!target) return;
 
     const remainingBookings = bookings.filter((b) => b.id !== bookingId);
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "x-campusgrid-role": role,
+    };
+    if (roleToken) headers["x-campusgrid-token"] = roleToken;
+
     const res = await fetch("/api/allocate", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-campusgrid-role": role,
-      },
+      headers,
       body: JSON.stringify({
         request: {
           title: target.title,

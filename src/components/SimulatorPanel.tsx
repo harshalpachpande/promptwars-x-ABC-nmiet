@@ -137,6 +137,7 @@ export function SimulatorPanel({ rooms, bookings }: SimulatorPanelProps) {
               max={60}
               step={5}
               value={params.demandSurgePct}
+              aria-valuetext={`${params.demandSurgePct > 0 ? "+" : ""}${params.demandSurgePct} percent`}
               onChange={(e) =>
                 setParams({ ...params, demandSurgePct: Number(e.target.value) })
               }
@@ -158,6 +159,7 @@ export function SimulatorPanel({ rooms, bookings }: SimulatorPanelProps) {
               max={0.4}
               step={0.02}
               value={params.energyTariffPerKwh}
+              aria-valuetext={`$${params.energyTariffPerKwh.toFixed(2)} per kilowatt hour`}
               onChange={(e) =>
                 setParams({
                   ...params,
@@ -182,6 +184,7 @@ export function SimulatorPanel({ rooms, bookings }: SimulatorPanelProps) {
               max={100}
               step={2}
               value={params.maxTargetUtilizationPct}
+              aria-valuetext={`${params.maxTargetUtilizationPct} percent occupancy cap`}
               onChange={(e) =>
                 setParams({
                   ...params,
@@ -206,6 +209,7 @@ export function SimulatorPanel({ rooms, bookings }: SimulatorPanelProps) {
               max={35}
               step={5}
               value={params.hvacEcoModePct}
+              aria-valuetext={`${params.hvacEcoModePct} percent HVAC setback`}
               onChange={(e) =>
                 setParams({ ...params, hvacEcoModePct: Number(e.target.value) })
               }

@@ -77,8 +77,12 @@ export function ScheduleGridPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
+            <label htmlFor="schedule-search" className="sr-only">
+              Search sessions, rooms, or organizers
+            </label>
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <input
+              id="schedule-search"
               type="text"
               placeholder="Filter course, room, organizer..."
               value={query}

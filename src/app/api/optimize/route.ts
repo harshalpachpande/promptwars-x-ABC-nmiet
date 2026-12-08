@@ -8,6 +8,7 @@ import {
   jsonBadRequest,
   jsonForbidden,
   jsonOk,
+  jsonUnauthorized,
   jsonValidationError,
   parseJsonBody,
   resolveRequestRole,
@@ -15,11 +16,13 @@ import {
 import { optimizePayloadSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
-  const role = resolveRequestRole(request);
-  if (!role) {
-    return jsonBadRequest("Invalid x-campusgrid-role header");
+  const roleRes = resolveRequestRole(request);
+  if (!roleRes.ok) {
+    return roleRes.status === 401
+      ? jsonUnauthorized(roleRes.error)
+      : jsonBadRequest(roleRes.error);
   }
-  if (role === "Student / Club Lead") {
+  if (roleRes.role === "Student / Club Lead") {
     return jsonForbidden(
       "Campus-wide room consolidation requires Operations Director or Academic Scheduler role."
     );
