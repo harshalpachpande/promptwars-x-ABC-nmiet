@@ -19,11 +19,13 @@ import type {
   DayOfWeek,
   EquipmentTag,
   Room,
+  UserRole,
 } from "@/lib/types";
 
 interface SmartAllocatorPanelProps {
   rooms: Room[];
   bookings: Booking[];
+  role?: UserRole;
   prefillSlot?: { day: DayOfWeek; startHour: number } | null;
   onAddBooking: (booking: Booking) => void;
 }
@@ -56,6 +58,7 @@ const EQUIPMENT_OPTIONS: EquipmentTag[] = [
 export function SmartAllocatorPanel({
   rooms,
   bookings,
+  role = "Operations Director",
   prefillSlot,
   onAddBooking,
 }: SmartAllocatorPanelProps) {
@@ -107,7 +110,10 @@ export function SmartAllocatorPanel({
     try {
       const res = await fetch("/api/allocate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-campusgrid-role": role,
+        },
         body: JSON.stringify({
           request: targetReq,
           bookings,
@@ -406,7 +412,10 @@ export function SmartAllocatorPanel({
         </button>
 
         {error && (
-          <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+          >
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             {error}
           </div>

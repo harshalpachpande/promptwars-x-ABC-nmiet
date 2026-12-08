@@ -12,6 +12,7 @@ import {
   runCampusSimulation,
 } from "@/lib/algorithms/optimizer";
 import { triageMaintenanceTicket } from "@/lib/algorithms/triage";
+import { buildBookingsCsv, sanitizeCsvCell } from "@/lib/export-utils";
 
 describe("CampusGrid Allocation Solver", () => {
   it("detects overlapping time intervals in the seeded conflict", () => {
@@ -189,5 +190,61 @@ describe("CampusGrid Maintenance Triage Engine", () => {
     expect(ticket.category).toBe("Facilities");
     expect(ticket.urgencyLevel).toBe("Low");
     expect(ticket.slaHours).toBe(72);
+  });
+});
+
+describe("CampusGrid Security & Edge-Case Guards", () => {
+  it("neutralizes CSV formula injection prefixes and escapes quotes", () => {
+    expect(sanitizeCsvCell("=CMD|'/C calc'!A0")).toBe(`"'=CMD|'/C calc'!A0"`);
+    expect(sanitizeCsvCell("+SUM(A1:A2)")).toBe(`"'+SUM(A1:A2)"`);
+    expect(sanitizeCsvCell("@IMPORTXML()")).toBe(`"'@IMPORTXML()"`);
+    expect(sanitizeCsvCell(`Lab "Alpha"`)).toBe(`"Lab ""Alpha"""`);
+
+    const csv = buildBookingsCsv([
+      {
+        ...INITIAL_BOOKINGS[0],
+        title: "=HYPERLINK(\"http://evil.example\")",
+      },
+    ]);
+    expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"")"`);
+  });
+
+  it("rejects sessions extending past 20:00 operating hours", () => {
+    const result = recommendRooms(
+      {
+        title: "Late Evening Seminar",
+        organizer: "Prof. Rao",
+        department: "CS",
+        category: "Academic Class",
+        day: "Mon",
+        startHour: 18,
+        durationHours: 3,
+        expectedAttendees: 20,
+        requiredEquipment: [],
+        requiresAccessibility: false,
+        preferredBuilding: "Any",
+        priority: "normal",
+      },
+      CAMPUS_ROOMS,
+      INITIAL_BOOKINGS
+    );
+    expect(result.bestMatch).toBeNull();
+    expect(
+      result.recommendations.every((r) =>
+        r.disqualifiers.some((d) => d.includes("20:00"))
+      )
+    ).toBe(true);
+  });
+
+  it("produces identical analytics when passing precomputed consolidation proposals", () => {
+    const proposals = generateConsolidationPlan(CAMPUS_ROOMS, INITIAL_BOOKINGS);
+    const direct = computeCampusAnalytics(CAMPUS_ROOMS, INITIAL_BOOKINGS);
+    const reused = computeCampusAnalytics(
+      CAMPUS_ROOMS,
+      INITIAL_BOOKINGS,
+      0.14,
+      proposals
+    );
+    expect(reused).toEqual(direct);
   });
 });

@@ -27,7 +27,8 @@ const BUILDINGS: BuildingId[] = [
 export function computeCampusAnalytics(
   rooms: Room[],
   bookings: Booking[],
-  electricityRatePerKwh = 0.14
+  electricityRatePerKwh = 0.14,
+  precomputedProposals?: ConsolidationProposal[]
 ): CampusAnalytics {
   const roomMap = new Map(rooms.map((r) => [r.id, r]));
   const conflicts = findConflicts(bookings, rooms);
@@ -123,7 +124,9 @@ export function computeCampusAnalytics(
     });
   }
 
-  const proposals = generateConsolidationPlan(rooms, bookings, electricityRatePerKwh);
+  const proposals =
+    precomputedProposals ??
+    generateConsolidationPlan(rooms, bookings, electricityRatePerKwh);
   const monthlySavingsPotentialUsd = Number(
     proposals.reduce((acc, p) => acc + p.costSavedPerMonthUsd, 0).toFixed(2)
   );

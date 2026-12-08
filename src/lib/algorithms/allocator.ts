@@ -46,35 +46,45 @@ export function hasTimeConflict(
 }
 
 /**
- * Detects all overlapping booking pairs in the same room and day.
+ * Detects all overlapping booking pairs in the same room and day by bucketing
+ * sessions per (roomId, day) and scanning sorted start intervals.
  */
 export function findConflicts(bookings: Booking[], rooms: Room[]): ConflictPair[] {
   const roomMap = new Map(rooms.map((r) => [r.id, r]));
-  const conflicts: ConflictPair[] = [];
+  const buckets = new Map<string, Booking[]>();
 
-  for (let i = 0; i < bookings.length; i++) {
-    for (let j = i + 1; j < bookings.length; j++) {
-      const a = bookings[i];
-      const b = bookings[j];
-      if (
-        a.roomId === b.roomId &&
-        a.day === b.day &&
-        intervalsOverlap(a.startHour, a.durationHours, b.startHour, b.durationHours)
-      ) {
-        const overlapStart = Math.max(a.startHour, b.startHour);
-        const overlapEnd = Math.min(
-          a.startHour + a.durationHours,
-          b.startHour + b.durationHours
-        );
+  for (const booking of bookings) {
+    const key = `${booking.roomId}::${booking.day}`;
+    const list = buckets.get(key);
+    if (list) {
+      list.push(booking);
+    } else {
+      buckets.set(key, [booking]);
+    }
+  }
+
+  const conflicts: ConflictPair[] = [];
+  for (const bucket of buckets.values()) {
+    if (bucket.length < 2) continue;
+    bucket.sort((a, b) => a.startHour - b.startHour);
+
+    for (let i = 0; i < bucket.length; i++) {
+      const a = bucket[i];
+      const endA = a.startHour + a.durationHours;
+      for (let j = i + 1; j < bucket.length; j++) {
+        const b = bucket[j];
+        if (b.startHour >= endA) break;
+        const overlapEnd = Math.min(endA, b.startHour + b.durationHours);
         conflicts.push({
           bookingA: a,
           bookingB: b,
           roomName: roomMap.get(a.roomId)?.name ?? a.roomId,
-          overlapHours: Math.max(1, overlapEnd - overlapStart),
+          overlapHours: Math.max(1, overlapEnd - b.startHour),
         });
       }
     }
   }
+
   return conflicts;
 }
 

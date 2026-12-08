@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { middleware } from "@/middleware";
 import { GET as healthGet } from "@/app/api/health/route";
 import { GET as analyticsGet, POST as analyticsPost } from "@/app/api/analytics/route";
 import { POST as allocatePost } from "@/app/api/allocate/route";
@@ -133,5 +135,71 @@ describe("CampusGrid REST API Route Handlers", () => {
     const body = await goodRes.json();
     expect(body.ticket.category).toBe("IT & AV Systems");
     expect(body.ticket.urgencyLevel).toBe("Critical");
+  });
+
+  it("enforces RBAC role guards on /api/optimize and /api/allocate", async () => {
+    const optDeniedReq = new Request("http://localhost/api/optimize", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-campusgrid-role": "Student / Club Lead",
+      },
+      body: JSON.stringify({ bookings: INITIAL_BOOKINGS }),
+    });
+    const optDeniedRes = await optimizePost(optDeniedReq);
+    expect(optDeniedRes.status).toBe(403);
+
+    const allocDeniedReq = new Request("http://localhost/api/allocate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-campusgrid-role": "Student / Club Lead",
+      },
+      body: JSON.stringify({
+        request: {
+          title: "Final Exam",
+          organizer: "Student",
+          department: "Clubs",
+          category: "Exam",
+          day: "Fri",
+          startHour: 15,
+          durationHours: 2,
+          expectedAttendees: 35,
+          requiredEquipment: [],
+          requiresAccessibility: true,
+          priority: "critical",
+        },
+      }),
+    });
+    const allocDeniedRes = await allocatePost(allocDeniedReq);
+    expect(allocDeniedRes.status).toBe(403);
+
+    const badRoleReq = new Request("http://localhost/api/optimize", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-campusgrid-role": "SuperAdminHacker",
+      },
+      body: JSON.stringify({ bookings: INITIAL_BOOKINGS }),
+    });
+    const badRoleRes = await optimizePost(badRoleReq);
+    expect(badRoleRes.status).toBe(400);
+  });
+
+  it("middleware enforces JSON Content-Type on POST and emits rate-limit headers", async () => {
+    const badCtReq = new NextRequest("http://localhost/api/allocate", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "hello",
+    });
+    const badCtRes = middleware(badCtReq);
+    expect(badCtRes.status).toBe(415);
+
+    const okReq = new NextRequest("http://localhost/api/health", {
+      method: "GET",
+    });
+    const okRes = middleware(okReq);
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("X-RateLimit-Remaining")).not.toBeNull();
   });
 });

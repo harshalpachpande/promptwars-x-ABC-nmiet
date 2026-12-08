@@ -6,17 +6,32 @@ import {
 } from "@/lib/algorithms/optimizer";
 import {
   jsonBadRequest,
+  jsonForbidden,
   jsonOk,
   jsonValidationError,
   parseJsonBody,
+  resolveRequestRole,
 } from "@/lib/api-utils";
 import { optimizePayloadSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
+  const role = resolveRequestRole(request);
+  if (!role) {
+    return jsonBadRequest("Invalid x-campusgrid-role header");
+  }
+  if (role === "Student / Club Lead") {
+    return jsonForbidden(
+      "Campus-wide room consolidation requires Operations Director or Academic Scheduler role."
+    );
+  }
+
   let body: unknown;
   try {
     body = await parseJsonBody(request);
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === "PAYLOAD_TOO_LARGE") {
+      return jsonBadRequest("Payload exceeds maximum allowed size");
+    }
     return jsonBadRequest("Malformed JSON payload");
   }
 
@@ -35,11 +50,16 @@ export async function POST(request: Request) {
       rate
     );
 
-  const analytics = computeCampusAnalytics(rooms, updatedBookings, rate);
   const remainingProposals = generateConsolidationPlan(
     rooms,
     updatedBookings,
     rate
+  );
+  const analytics = computeCampusAnalytics(
+    rooms,
+    updatedBookings,
+    rate,
+    remainingProposals
   );
 
   return jsonOk({

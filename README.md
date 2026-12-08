@@ -61,8 +61,9 @@ flowchart LR
 ## 4. Technology Stack
 - **Framework:** Next.js 15 (App Router, React 19, TypeScript)
 - **Styling & Icons:** Tailwind CSS v4, Lucide React
-- **Validation & Security:** Zod schema validation on all API endpoints, strict HTTP security headers (`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`), `poweredByHeader: false`
-- **Testing:** Vitest (algorithmic unit tests + Next.js API route integration tests)
+- **Validation & Security:** Zod schema validation on all API endpoints, Next.js middleware (`src/middleware.ts`) enforcing `Content-Type: application/json` (`415`) and sliding-window API rate limiting (`429`), server-side role policy enforcement (`x-campusgrid-role` RBAC), CSV formula-injection neutralization (`src/lib/export-utils.ts`), and strict HTTP security headers (`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`)
+- **Accessibility:** Skip-to-content link, WAI-ARIA `role="tablist"` / `role="tab"` / `role="tabpanel"` keyboard navigation, `role="progressbar"` meters, `role="alert"` / `aria-live="polite"` notifications, and an accessible hourly load data table
+- **Testing:** Vitest (algorithmic unit tests, bucketed $O(n)$ conflict detection, RBAC & middleware integration tests, and React SSR accessibility assertions)
 - **Hosting Target:** Vercel (zero-config serverless deployment; stateless deterministic APIs paired with client `localStorage` persistence and CSV/JSON export)
 
 ---

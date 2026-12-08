@@ -274,7 +274,7 @@ export function TriagePanel({
         </button>
 
         {error && (
-          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+          <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
             {error}
           </p>
         )}

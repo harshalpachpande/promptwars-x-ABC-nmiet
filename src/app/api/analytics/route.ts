@@ -12,8 +12,13 @@ import {
 import { optimizePayloadSchema } from "@/lib/validation";
 
 export async function GET() {
-  const analytics = computeCampusAnalytics(CAMPUS_ROOMS, INITIAL_BOOKINGS);
   const proposals = generateConsolidationPlan(CAMPUS_ROOMS, INITIAL_BOOKINGS);
+  const analytics = computeCampusAnalytics(
+    CAMPUS_ROOMS,
+    INITIAL_BOOKINGS,
+    0.14,
+    proposals
+  );
   return jsonOk({ analytics, proposals });
 }
 
@@ -32,8 +37,13 @@ export async function POST(request: Request) {
 
   const rooms = parsed.data.rooms ?? CAMPUS_ROOMS;
   const rate = parsed.data.electricityRatePerKwh ?? 0.14;
-  const analytics = computeCampusAnalytics(rooms, parsed.data.bookings, rate);
   const proposals = generateConsolidationPlan(rooms, parsed.data.bookings, rate);
+  const analytics = computeCampusAnalytics(
+    rooms,
+    parsed.data.bookings,
+    rate,
+    proposals
+  );
 
   return jsonOk({ analytics, proposals });
 }

@@ -1,12 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertOctagon,
   ArrowRight,
   Building2,
   CheckCircle2,
   Leaf,
+  Lock,
   Sparkles,
   TrendingUp,
   Zap,
@@ -15,11 +16,13 @@ import type {
   CampusAnalytics,
   ConsolidationProposal,
 } from "@/lib/types";
+import { KpiCard, PanelCard } from "./ui/Primitives";
 
 interface OverviewPanelProps {
   analytics: CampusAnalytics;
   proposals: ConsolidationProposal[];
   isOptimizing: boolean;
+  canOptimize?: boolean;
   onApplyProposals: (proposalIds?: string[]) => void;
   onAutoResolveConflict: (bookingId: string) => void;
 }
@@ -28,9 +31,12 @@ export function OverviewPanel({
   analytics,
   proposals,
   isOptimizing,
+  canOptimize = true,
   onApplyProposals,
   onAutoResolveConflict,
 }: OverviewPanelProps) {
+  const [showTable, setShowTable] = useState(false);
+
   const maxHourlySeats = Math.max(
     1,
     ...analytics.hourlyLoad.map((h) => h.totalSeatsAllocated)
@@ -42,78 +48,73 @@ export function OverviewPanel({
 
   return (
     <div className="space-y-6">
-      {/* Executive KPI Strip */}
-      <section aria-label="Campus Key Performance Indicators" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Avg Space Utilization
-            </span>
-            <TrendingUp className="h-4 w-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {analytics.averageUtilizationPct}%
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {analytics.underutilizedBookingCount} underutilized (&lt;40%) sessions across {analytics.totalBookings} bookings
-          </p>
-        </div>
+      <section
+        aria-label="Campus Key Performance Indicators"
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <KpiCard
+          label="Avg Space Utilization"
+          value={`${analytics.averageUtilizationPct}%`}
+          subtext={`${analytics.underutilizedBookingCount} underutilized (<40%) sessions across ${analytics.totalBookings} bookings`}
+          icon={
+            <TrendingUp
+              className="h-4 w-4 text-cyan-600 dark:text-cyan-400"
+              aria-hidden="true"
+            />
+          }
+        />
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Weekly Energy Draw
-            </span>
-            <Zap className="h-4 w-4 text-amber-500" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {analytics.weeklyEnergyKwh.toLocaleString()} <span className="text-base font-medium text-slate-500">kWh</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            ${analytics.weeklyCostUsd.toFixed(2)}/wk · {analytics.weeklyWastedKwh} kWh wasted on oversized rooms
-          </p>
-        </div>
+        <KpiCard
+          label="Weekly Energy Draw"
+          value={
+            <>
+              {analytics.weeklyEnergyKwh.toLocaleString()}{" "}
+              <span className="text-base font-medium text-slate-500">kWh</span>
+            </>
+          }
+          subtext={`$${analytics.weeklyCostUsd.toFixed(2)}/wk · ${analytics.weeklyWastedKwh} kWh wasted on oversized rooms`}
+          icon={<Zap className="h-4 w-4 text-amber-500" aria-hidden="true" />}
+        />
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Savings Potential
-            </span>
-            <Leaf className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-            ${analytics.monthlySavingsPotentialUsd.toFixed(2)}
-            <span className="text-base font-medium text-slate-500">/mo</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {proposals.length} consolidation moves · {analytics.weeklyCo2Kg} kg CO₂/wk footprint
-          </p>
-        </div>
+        <KpiCard
+          label="Savings Potential"
+          value={
+            <>
+              ${analytics.monthlySavingsPotentialUsd.toFixed(2)}
+              <span className="text-base font-medium text-slate-500">/mo</span>
+            </>
+          }
+          valueClassName="text-emerald-600 dark:text-emerald-400"
+          subtext={`${proposals.length} consolidation moves · ${analytics.weeklyCo2Kg} kg CO₂/wk footprint`}
+          icon={
+            <Leaf
+              className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+          }
+        />
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Schedule Health
-            </span>
-            {analytics.conflictCount > 0 ? (
+        <KpiCard
+          label="Schedule Health"
+          value={
+            <>
+              {analytics.conflictCount}{" "}
+              <span className="text-base font-medium text-slate-500">
+                Conflict{analytics.conflictCount === 1 ? "" : "s"}
+              </span>
+            </>
+          }
+          subtext={`Across ${analytics.totalRooms} monitored campus rooms & labs`}
+          icon={
+            analytics.conflictCount > 0 ? (
               <AlertOctagon className="h-4 w-4 text-rose-500" aria-hidden="true" />
             ) : (
               <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-            )}
-          </div>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-            {analytics.conflictCount}{" "}
-            <span className="text-base font-medium text-slate-500">
-              Conflict{analytics.conflictCount === 1 ? "" : "s"}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Across {analytics.totalRooms} monitored campus rooms &amp; labs
-          </p>
-        </div>
+            )
+          }
+        />
       </section>
 
-      {/* Active Conflict Resolver Banner */}
       {analytics.conflicts.length > 0 && (
         <section
           aria-label="Schedule Conflicts Detected"
@@ -150,6 +151,7 @@ export function OverviewPanel({
                 </div>
                 <button
                   type="button"
+                  disabled={!canOptimize}
                   onClick={() =>
                     onAutoResolveConflict(
                       c.bookingA.priority === "critical" ||
@@ -158,7 +160,7 @@ export function OverviewPanel({
                         : c.bookingA.id
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   Auto-Reallocate Lower Priority
@@ -169,16 +171,18 @@ export function OverviewPanel({
         </section>
       )}
 
-      {/* Charts Row: Hourly Profile + Building Breakdown */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 lg:col-span-7">
+        <PanelCard
+          ariaLabel="Hourly Campus Load and Seat Efficiency"
+          className="lg:col-span-7"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
                 Hourly Campus Load &amp; Seat Efficiency
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Allocated capacity (slate) vs actual attendees (cyan) &amp; kW load across 08:00–19:00
+                Allocated capacity vs actual attendees &amp; kW load across 08:00–19:00
               </p>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
@@ -190,19 +194,35 @@ export function OverviewPanel({
                 <span className="h-2.5 w-2.5 rounded-sm bg-cyan-500" />
                 Actual Attendees
               </span>
+              <button
+                type="button"
+                aria-expanded={showTable}
+                onClick={() => setShowTable((s) => !s)}
+                className="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                {showTable ? "Hide Table" : "Data Table"}
+              </button>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-12 items-end gap-1.5 h-52 pt-4">
+          <div
+            role="list"
+            aria-label="Hourly Seat Load Bars"
+            className="mt-5 grid h-52 grid-cols-12 items-end gap-1.5 pt-4"
+          >
             {analytics.hourlyLoad.map((point) => {
               const allocH = Math.round((point.totalSeatsAllocated / maxHourlySeats) * 100);
               const attH = Math.round((point.totalAttendees / maxHourlySeats) * 100);
               const powerPct = Math.round((point.powerDrawKw / maxHourlyPower) * 100);
+              const summary = `${point.label}: ${point.totalAttendees} attendees of ${point.totalSeatsAllocated} allocated seats, ${point.powerDrawKw} kW`;
               return (
                 <div
                   key={point.hour}
-                  className="group relative flex h-full flex-col items-center justify-end"
-                  title={`${point.label}: ${point.totalAttendees}/${point.totalSeatsAllocated} seats (${point.powerDrawKw} kW)`}
+                  role="listitem"
+                  tabIndex={0}
+                  aria-label={summary}
+                  title={summary}
+                  className="group relative flex h-full flex-col items-center justify-end rounded focus-visible:outline-2 focus-visible:outline-cyan-500"
                 >
                   <div className="relative flex h-40 w-full items-end justify-center gap-0.5">
                     <div
@@ -225,9 +245,42 @@ export function OverviewPanel({
               );
             })}
           </div>
-        </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 lg:col-span-5">
+          {showTable && (
+            <div className="mt-4 overflow-x-auto border-t border-slate-200 pt-3 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <caption className="sr-only">
+                  Hourly campus load, attendees, allocated seats, and kW draw
+                </caption>
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
+                    <th className="py-1.5 font-semibold">Hour</th>
+                    <th className="py-1.5 font-semibold">Sessions</th>
+                    <th className="py-1.5 font-semibold">Attendees</th>
+                    <th className="py-1.5 font-semibold">Seats</th>
+                    <th className="py-1.5 font-semibold">Power</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 tabular-nums dark:divide-slate-800">
+                  {analytics.hourlyLoad.map((point) => (
+                    <tr key={point.hour}>
+                      <td className="py-1">{point.label}</td>
+                      <td className="py-1">{point.activeBookings}</td>
+                      <td className="py-1">{point.totalAttendees}</td>
+                      <td className="py-1">{point.totalSeatsAllocated}</td>
+                      <td className="py-1">{point.powerDrawKw} kW</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </PanelCard>
+
+        <PanelCard
+          ariaLabel="Building Utilization and Energy Waste"
+          className="lg:col-span-5"
+        >
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
@@ -256,7 +309,14 @@ export function OverviewPanel({
                     )}
                   </span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div
+                  role="progressbar"
+                  aria-label={`${b.building} utilization`}
+                  aria-valuenow={b.utilizationPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                >
                   <div
                     className={`h-full rounded-full transition-all ${
                       b.utilizationPct >= 70
@@ -271,11 +331,10 @@ export function OverviewPanel({
               </div>
             ))}
           </div>
-        </section>
+        </PanelCard>
       </div>
 
-      {/* Intelligent Consolidation Engine Panel */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <PanelCard ariaLabel="Intelligent Room Consolidation Proposals">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
@@ -290,12 +349,20 @@ export function OverviewPanel({
           {proposals.length > 0 && (
             <button
               type="button"
-              disabled={isOptimizing}
+              disabled={isOptimizing || !canOptimize}
               onClick={() => onApplyProposals()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {isOptimizing ? "Optimizing..." : `Auto-Optimize All (${proposals.length})`}
+              {canOptimize ? (
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isOptimizing
+                ? "Optimizing..."
+                : canOptimize
+                ? `Auto-Optimize All (${proposals.length})`
+                : "Director/Scheduler Only"}
             </button>
           )}
         </div>
@@ -348,9 +415,9 @@ export function OverviewPanel({
                   </span>
                   <button
                     type="button"
-                    disabled={isOptimizing}
+                    disabled={isOptimizing || !canOptimize}
                     onClick={() => onApplyProposals([p.id])}
-                    className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white transition hover:bg-slate-700 dark:bg-cyan-600 dark:hover:bg-cyan-500"
+                    className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-cyan-600 dark:hover:bg-cyan-500"
                   >
                     Apply Move
                   </button>
@@ -359,7 +426,7 @@ export function OverviewPanel({
             ))}
           </div>
         )}
-      </section>
+      </PanelCard>
     </div>
   );
 }

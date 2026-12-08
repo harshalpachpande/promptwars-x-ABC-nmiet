@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
   CalendarDays,
@@ -17,6 +17,7 @@ import {
   computeCampusAnalytics,
   generateConsolidationPlan,
 } from "@/lib/algorithms/optimizer";
+import { buildBookingsCsv } from "@/lib/export-utils";
 import type {
   AllocationResult,
   Booking,
@@ -32,7 +33,7 @@ import { ScheduleGridPanel } from "./ScheduleGridPanel";
 import { SimulatorPanel } from "./SimulatorPanel";
 import { TriagePanel } from "./TriagePanel";
 
-type TabId = "overview" | "allocator" | "schedule" | "simulator" | "triage";
+export type TabId = "overview" | "allocator" | "schedule" | "simulator" | "triage";
 
 const STORAGE_KEY_BOOKINGS = "campusgrid_bookings_v1";
 const STORAGE_KEY_TICKETS = "campusgrid_tickets_v1";
@@ -69,6 +70,14 @@ export function CampusGridApp() {
     day: DayOfWeek;
     startHour: number;
   } | null>(null);
+
+  const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
+    overview: null,
+    allocator: null,
+    schedule: null,
+    simulator: null,
+    triage: null,
+  });
 
   useEffect(() => {
     try {
@@ -107,14 +116,14 @@ export function CampusGridApp() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const analytics = useMemo(
-    () => computeCampusAnalytics(CAMPUS_ROOMS, bookings),
-    [bookings]
-  );
-
   const proposals = useMemo(
     () => generateConsolidationPlan(CAMPUS_ROOMS, bookings),
     [bookings]
+  );
+
+  const analytics = useMemo(
+    () => computeCampusAnalytics(CAMPUS_ROOMS, bookings, 0.14, proposals),
+    [bookings, proposals]
   );
 
   const criticalTicketsCount = useMemo(
@@ -124,6 +133,8 @@ export function CampusGridApp() {
       ).length,
     [tickets]
   );
+
+  const canOptimize = role !== "Student / Club Lead";
 
   const handleRoleChange = (nextRole: UserRole) => {
     setRole(nextRole);
@@ -135,20 +146,25 @@ export function CampusGridApp() {
     try {
       const res = await fetch("/api/optimize", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-campusgrid-role": role,
+        },
         body: JSON.stringify({
           bookings,
           rooms: CAMPUS_ROOMS,
           proposalIds,
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setBookings(data.updatedBookings as Booking[]);
-        showToast(
-          `Applied ${data.appliedCount} consolidation move${data.appliedCount === 1 ? "" : "s"} — utilization is now ${data.analytics.averageUtilizationPct}%.`
-        );
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error ?? "Optimization request denied.");
+        return;
       }
+      setBookings(data.updatedBookings as Booking[]);
+      showToast(
+        `Applied ${data.appliedCount} consolidation move${data.appliedCount === 1 ? "" : "s"} — utilization is now ${data.analytics.averageUtilizationPct}%.`
+      );
     } finally {
       setIsOptimizing(false);
     }
@@ -161,7 +177,10 @@ export function CampusGridApp() {
     const remainingBookings = bookings.filter((b) => b.id !== bookingId);
     const res = await fetch("/api/allocate", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-campusgrid-role": role,
+      },
       body: JSON.stringify({
         request: {
           title: target.title,
@@ -182,7 +201,11 @@ export function CampusGridApp() {
       }),
     });
 
-    if (!res.ok) return;
+    if (!res.ok) {
+      const errData = await res.json();
+      showToast(errData.error ?? "Unable to auto-resolve conflict under current role.");
+      return;
+    }
     const data = (await res.json()) as AllocationResult;
 
     if (data.bestMatch) {
@@ -194,7 +217,6 @@ export function CampusGridApp() {
             status: "optimized" as const,
           };
         }
-        // Clear conflict status on peer booking if it no longer overlaps
         if (b.roomId === target.roomId && b.day === target.day && b.status === "conflict") {
           return { ...b, status: "confirmed" as const };
         }
@@ -281,37 +303,7 @@ export function CampusGridApp() {
   };
 
   const handleExportCsv = () => {
-    const headers = [
-      "ID",
-      "Title",
-      "Category",
-      "RoomID",
-      "Day",
-      "StartHour",
-      "DurationHours",
-      "Attendees",
-      "Priority",
-      "Status",
-    ];
-    const rows = bookings.map((b) =>
-      [
-        b.id,
-        `"${b.title.replace(/"/g, '""')}"`,
-        b.category,
-        b.roomId,
-        b.day,
-        b.startHour,
-        b.durationHours,
-        b.expectedAttendees,
-        b.priority,
-        b.status,
-      ].join(",")
-    );
-    triggerDownload(
-      "campusgrid-schedule.csv",
-      [headers.join(","), ...rows].join("\n"),
-      "text/csv"
-    );
+    triggerDownload("campusgrid-schedule.csv", buildBookingsCsv(bookings), "text/csv");
   };
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode; badge?: number }[] = [
@@ -345,8 +337,34 @@ export function CampusGridApp() {
     },
   ];
 
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number
+  ) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabs.length - 1;
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const targetTab = tabs[nextIdx].id;
+      setActiveTab(targetTab);
+      tabRefs.current[targetTab]?.focus();
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       <Navbar
         role={role}
         onRoleChange={handleRoleChange}
@@ -359,21 +377,30 @@ export function CampusGridApp() {
         onResetData={handleResetData}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {/* Role Context + Navigation Tabs */}
+      <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <nav
-            aria-label="Primary Workspace Modules"
+          <div
+            role="tablist"
+            aria-label="CampusGrid Workspace Modules"
             className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
           >
-            {tabs.map((tab) => {
+            {tabs.map((tab, idx) => {
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  id={`tab-${tab.id}`}
+                  role="tab"
                   type="button"
+                  aria-selected={active}
+                  aria-controls={`panel-${tab.id}`}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 ${
                     active
                       ? "bg-slate-900 text-white shadow-xs dark:bg-cyan-600"
                       : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -395,7 +422,7 @@ export function CampusGridApp() {
                 </button>
               );
             })}
-          </nav>
+          </div>
 
           <p className="text-xs text-slate-500 dark:text-slate-400 sm:max-w-xs sm:text-right">
             <span className="font-semibold text-slate-700 dark:text-slate-200">
@@ -415,47 +442,55 @@ export function CampusGridApp() {
           </div>
         )}
 
-        {activeTab === "overview" && (
-          <OverviewPanel
-            analytics={analytics}
-            proposals={proposals}
-            isOptimizing={isOptimizing}
-            onApplyProposals={handleApplyProposals}
-            onAutoResolveConflict={handleAutoResolveConflict}
-          />
-        )}
+        <div
+          role="tabpanel"
+          id={`panel-${activeTab}`}
+          aria-labelledby={`tab-${activeTab}`}
+        >
+          {activeTab === "overview" && (
+            <OverviewPanel
+              analytics={analytics}
+              proposals={proposals}
+              isOptimizing={isOptimizing}
+              canOptimize={canOptimize}
+              onApplyProposals={handleApplyProposals}
+              onAutoResolveConflict={handleAutoResolveConflict}
+            />
+          )}
 
-        {activeTab === "allocator" && (
-          <SmartAllocatorPanel
-            rooms={CAMPUS_ROOMS}
-            bookings={bookings}
-            prefillSlot={prefillSlot}
-            onAddBooking={handleAddBooking}
-          />
-        )}
+          {activeTab === "allocator" && (
+            <SmartAllocatorPanel
+              rooms={CAMPUS_ROOMS}
+              bookings={bookings}
+              role={role}
+              prefillSlot={prefillSlot}
+              onAddBooking={handleAddBooking}
+            />
+          )}
 
-        {activeTab === "schedule" && (
-          <ScheduleGridPanel
-            rooms={CAMPUS_ROOMS}
-            bookings={bookings}
-            onDeleteBooking={handleDeleteBooking}
-            onQuickCreateAtSlot={handleQuickCreateAtSlot}
-          />
-        )}
+          {activeTab === "schedule" && (
+            <ScheduleGridPanel
+              rooms={CAMPUS_ROOMS}
+              bookings={bookings}
+              onDeleteBooking={handleDeleteBooking}
+              onQuickCreateAtSlot={handleQuickCreateAtSlot}
+            />
+          )}
 
-        {activeTab === "simulator" && (
-          <SimulatorPanel rooms={CAMPUS_ROOMS} bookings={bookings} />
-        )}
+          {activeTab === "simulator" && (
+            <SimulatorPanel rooms={CAMPUS_ROOMS} bookings={bookings} />
+          )}
 
-        {activeTab === "triage" && (
-          <TriagePanel
-            rooms={CAMPUS_ROOMS}
-            bookings={bookings}
-            tickets={tickets}
-            onAddTicket={handleAddTicket}
-            onUpdateStatus={handleUpdateTicketStatus}
-          />
-        )}
+          {activeTab === "triage" && (
+            <TriagePanel
+              rooms={CAMPUS_ROOMS}
+              bookings={bookings}
+              tickets={tickets}
+              onAddTicket={handleAddTicket}
+              onUpdateStatus={handleUpdateTicketStatus}
+            />
+          )}
+        </div>
       </main>
     </div>
   );
